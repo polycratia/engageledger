@@ -11,17 +11,20 @@ import (
 	"time"
 
 	"github.com/polycratia/engageledger/acceptance"
+	"github.com/polycratia/engageledger/billable"
 	"github.com/polycratia/engageledger/canon"
 	"github.com/polycratia/engageledger/journal"
+	"github.com/polycratia/engageledger/nte"
 	"github.com/polycratia/engageledger/terms"
 )
 
-const usage = `usage: engageledger <verify|fold|clock|seed> <journal.jsonl>
+const usage = `usage: engageledger <verify|fold|clock|bill|seed> <journal.jsonl>
 
 verify  walk the chain, the canonical form of every line, the approval
         evidence and the recorded deadlines, naming the first line refused
 fold    print the milestones, the price, the cap and the evidence strength
 clock   print the acceptance windows whose clock is running
+bill    print the billable events the journal derives, with their total
 seed    write the example journal the demo runs on
 `
 
@@ -63,7 +66,7 @@ func do(cmd, path string) ([]byte, error) {
 	switch cmd {
 	case "seed":
 		return nil, seed(path)
-	case "verify", "fold", "clock":
+	case "verify", "fold", "clock", "bill":
 	default:
 		return nil, fmt.Errorf("unknown command %q", cmd)
 	}
@@ -76,8 +79,10 @@ func do(cmd, path string) ([]byte, error) {
 		return verify(events)
 	case "fold":
 		return fold(events)
+	case "clock":
+		return clock(events)
 	}
-	return clock(events)
+	return bill(events)
 }
 
 func read(path string) ([]journal.Event, error) {
@@ -193,6 +198,52 @@ func clock(events []journal.Event) ([]byte, error) {
 		windows = append(windows, obj)
 	}
 	return canon.Marshal(map[string]any{"open_windows": windows})
+}
+
+// bill prints the billable events the journal derives, in the order Derive
+// emits them, with the total they come to in minor units of the contract
+// currency. It is a derivation and not an invoice: every event carries a kind,
+// an amount and the currency, and the command refuses a journal whose folds
+// leave an amount it would have to assert.
+func bill(events []journal.Event) ([]byte, error) {
+	f, err := billable.Read(events)
+	if err != nil {
+		return nil, refused(err)
+	}
+	out, err := billable.Derive(f)
+	if err != nil {
+		return nil, refused(err)
+	}
+	lines := make([]any, 0, len(out))
+	total := int64(0)
+	for _, e := range out {
+		lines = append(lines, e.Object())
+		total += e.Amount
+	}
+	return canon.Marshal(map[string]any{
+		"currency": f.Config.Currency,
+		"events":   lines,
+		"total":    total,
+	})
+}
+
+// refused turns what a fold or a derivation would not accept into the failure
+// the commands exit 1 on, carrying the line that answers for it where the
+// refusal names one.
+func refused(err error) error {
+	var berr *billable.Error
+	if errors.As(err, &berr) {
+		return &failure{Line: berr.Seq, Msg: berr.Type + ": " + berr.Msg}
+	}
+	var terr *terms.Error
+	if errors.As(err, &terr) {
+		return &failure{Line: terr.Seq, Msg: terr.Type + ": " + terr.Msg}
+	}
+	var nerr *nte.Error
+	if errors.As(err, &nerr) {
+		return &failure{Line: nerr.Seq, Msg: nerr.Type + ": " + nerr.Msg}
+	}
+	return &failure{Msg: err.Error()}
 }
 
 // localize reads the recorded deadline of a window in the zone of the

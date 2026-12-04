@@ -13,3 +13,4 @@ demo: example
 	$(GO) run ./cmd/engageledger verify $(EXAMPLE)
 	$(GO) run ./cmd/engageledger fold $(EXAMPLE)
 	$(GO) run ./cmd/engageledger clock $(EXAMPLE)
+	$(GO) run ./cmd/engageledger bill $(EXAMPLE)

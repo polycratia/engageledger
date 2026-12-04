@@ -60,7 +60,7 @@ A `hold.proposed` event names a pause of one milestone between two dates; a `hol
 
 ### Billable events
 
-`billable.Read` folds the journal into the terms, the acceptance state and the cap at once, and `billable.Derive` emits what may be billed: one event per `accepted` or `deemed_accepted` milestone at the price the terms carry, one per calendar month of logged time in the zone the contract counts days in at the `rate_minor_per_hour` of the `billing` config, and one per `billable.manual` line that references an effective change order. Only the minutes the cap let into `nte.Fold` are billed.
+`billable.Read` folds the journal into the terms, the acceptance state and the cap at once, and `billable.Derive` emits what may be billed: one event per `accepted` or `deemed_accepted` milestone at the price the terms carry, one per calendar month of logged time in the zone the contract counts days in at the `rate_minor_per_hour` of the `billing` config, and one per `billable.manual` line that references an effective change order. Only the minutes the cap let into `nte.Fold` are billed. `engageledger bill` is the same derivation at the command line, with the total the events come to.
 
 **Refuses:** a month whose minutes and rate do not come out in whole minor units, rather than rounding it, because rounding is an invoicing decision; a milestone that is accepted but no longer carried by the terms, because it has no price to bill; a manual line referencing a change order that is not effective; and a `billing` config that sets a tax rate, a tax amount, an invoice number or a buyer tax id, because a billable event carries a kind, an amount in minor units and the contract currency, and nothing beyond.
 
@@ -72,13 +72,14 @@ A `hold.proposed` event names a pause of one milestone between two dates; a `hol
 make demo
 ```
 
-That writes `example/engagement.jsonl` and runs three commands over it.
+That writes `example/engagement.jsonl` and runs four commands over it.
 
 `seed` writes a seven-line engagement: three milestones (100000, 200000 and 50000 minor units of EUR) opened on a business-day calendar in `Europe/Berlin` closing at 17:00, with a 10 business-day acceptance window and a 300000 time-and-materials cap; one change order both parties signed with keys derived from their names; the first milestone delivered and accepted; and the second delivered with its window still running.
 
 - `engageledger verify example/engagement.jsonl` walks the chain, the canonical form of every line, the approval evidence and the recorded deadlines, and exits 1 naming the first line it refuses, whichever fold refused it. A journal broken in several places still names the lowest line a reader has to look at.
 - `engageledger fold example/engagement.jsonl` prints the milestones, the total, the cap and the evidence strength of every effective change order.
 - `engageledger clock example/engagement.jsonl` prints the acceptance windows whose clock is running, each deadline both in UTC and in the zone the calendar its delivery named counts business days in.
+- `engageledger bill example/engagement.jsonl` prints the billable events the journal derives and the total they come to. The example derives one, the accepted first milestone: the second is delivered with its window still running, so nothing it was repriced to is billable yet.
 
 Every command writes canonical JSON over integers and recorded instants alone, so one journal gives byte-identical output on every run and every machine. `make test` runs the suite, including a fuzz target over `journal.Replay`.
 
